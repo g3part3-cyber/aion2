@@ -2,8 +2,7 @@ import { buildPushPayload } from "@block65/webcrypto-web-push";
 
 const NOTICE_LEAD_MS = 5 * 60 * 1000;
 const SCHEDULE_CACHE_MS = 5 * 60 * 1000;
-const NOTICE_WINDOW_MS = 90 * 1000;
-const CRON_INTERVAL_MS = 60 * 1000;
+const NOTICE_WINDOW_MS = 5 * 60 * 1000 + 90 * 1000;
 const FIRED_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 class ApiError extends Error {
@@ -60,6 +59,76 @@ function validSubscription(subscription) {
     }
 }
 
+async function officialCharacterRequest(url) {
+    let response;
+    try {
+        response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    } catch (error) {
+        console.error("공식 캐릭터 API 연결 실패:", error);
+        throw new ApiError("공식 캐릭터 정보에 연결하지 못했습니다.", 502);
+    }
+    if (!response.ok) {
+        console.error(`공식 캐릭터 API 오류: HTTP ${response.status}`);
+        throw new ApiError("공식 캐릭터 정보를 불러오지 못했습니다.", 502);
+    }
+    try {
+        return await response.json();
+    } catch (error) {
+        console.error("공식 캐릭터 API 응답 오류:", error);
+        throw new ApiError("공식 캐릭터 정보 응답이 올바르지 않습니다.", 502);
+    }
+}
+
+async function handleCharacterRequest(url, origin) {
+    if (url.pathname === "/characters/search") {
+        const keyword = (url.searchParams.get("name") || "").trim();
+        const pageText = url.searchParams.get("page") || "1";
+        const serverId = url.searchParams.get("serverId") || "";
+        if (!keyword || keyword.length > 40 || !/^[1-9]\d{0,3}$/.test(pageText)
+            || (serverId && !/^[12]\d{3}$/.test(serverId))) {
+            throw new ApiError("캐릭터명, 서버 또는 페이지가 올바르지 않습니다.", 400);
+        }
+        const upstream = new URL("https://api-search.plaync.com/aion2/search/v2/character");
+        upstream.search = new URLSearchParams({ keyword, serverId, page: pageText, size: "30" });
+        const data = await officialCharacterRequest(upstream);
+        if (!Array.isArray(data.list) || !data.pagination || !Number.isInteger(data.pagination.endPage)) {
+            throw new ApiError("공식 캐릭터 검색 응답이 올바르지 않습니다.", 502);
+        }
+        return jsonResponse({ list: data.list, endPage: data.pagination.endPage }, 200, origin);
+    }
+
+    if (url.pathname === "/characters/info") {
+        const serverId = url.searchParams.get("serverId") || "";
+        let characterId;
+        try {
+            characterId = decodeURIComponent(url.searchParams.get("characterId") || "");
+        } catch {
+            throw new ApiError("캐릭터 정보가 올바르지 않습니다.", 400);
+        }
+        if (!/^\d{4}$/.test(serverId) || !/^[A-Za-z0-9_-]{1,120}={0,2}$/.test(characterId)) {
+            throw new ApiError("캐릭터 정보가 올바르지 않습니다.", 400);
+        }
+        const upstream = new URL("https://aion2.plaync.com/api/character/info");
+        upstream.search = new URLSearchParams({ lang: "ko", characterId, serverId });
+        const data = await officialCharacterRequest(upstream);
+        if (!data.profile || !Array.isArray(data.stat?.statList)) {
+            throw new ApiError("공식 캐릭터 상세 응답이 올바르지 않습니다.", 502);
+        }
+        const profile = data.profile;
+        const itemLevel = data.stat.statList.find((stat) => stat.type === "ItemLevel")?.value;
+        return jsonResponse({
+            name: profile.characterName,
+            server: profile.serverName,
+            race: profile.raceName,
+            className: profile.className,
+            level: profile.characterLevel,
+            combatPower: profile.combatPower,
+            itemLevel: itemLevel ?? null,
+        }, 200, origin);
+    }
+    return null;
+}
+
 async function handleApiRequest(request, env) {
     const origin = request.headers.get("Origin");
     if (!origin || origin !== env.ALLOWED_ORIGIN) {
@@ -71,6 +140,11 @@ async function handleApiRequest(request, env) {
     }
 
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/characters/")) {
+        if (request.method !== "GET") return jsonResponse({ error: "Method not allowed" }, 405, origin);
+        const response = await handleCharacterRequest(url, origin);
+        return response || jsonResponse({ error: "Not found" }, 404, origin);
+    }
     if (url.pathname === "/config" && request.method === "GET") {
         if (!env.VAPID_PUBLIC_KEY) return jsonResponse({ error: "푸시 공개 키가 설정되지 않았습니다." }, 503, origin);
         return jsonResponse({ vapidPublicKey: env.VAPID_PUBLIC_KEY }, 200, origin);
@@ -191,13 +265,10 @@ async function deliverDueNotifications(env, now) {
                 { at: occurrence.startAt, label: "시작" },
             ];
             for (const notice of notices) {
-                if (notice.at - now >= CRON_INTERVAL_MS || now - notice.at > NOTICE_WINDOW_MS) continue;
+                if (now < notice.at || now - notice.at > NOTICE_WINDOW_MS) continue;
 
                 const firedKey = `fired:${key}:${occurrence.occurrenceId}:${notice.label}`;
                 if (await env.PUSH_DATA.get(firedKey)) continue;
-                // cron 실행 시각이 정각이 아니므로, 다음 1분 안의 알림은 정확한 시각까지 기다렸다가 보냅니다.
-                const waitMs = notice.at - Date.now();
-                if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
                 const { title, body } = noticeText(occurrence, notice.label);
                 try {
                     const payload = await buildPushPayload({
@@ -232,7 +303,7 @@ export default {
         try {
             return await handleApiRequest(request, env);
         } catch (error) {
-            console.error("푸시 API 요청 실패:", error);
+            console.error("API 요청 실패:", error);
             const origin = request.headers.get("Origin");
             const status = error instanceof ApiError ? error.status : 500;
             return jsonResponse(

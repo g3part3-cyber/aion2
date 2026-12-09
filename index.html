@@ -317,10 +317,39 @@
         #character-area input, #character-area select { box-sizing: border-box; max-width: 100%; }
         #character-result { white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; }
         #character-results { display: grid; gap: 5px; }
+        #character-results[hidden] { display: none; }
         .character-result-btn {
             padding: 8px; border: 1px solid rgba(224,205,171,0.3); border-radius: 4px;
             background: rgba(0,0,0,0.5); color: white; cursor: pointer; text-align: left;
         }
+        #character-detail { text-align: left; }
+        .char-profile { display: flex; gap: 12px; align-items: center; padding: 12px; background: rgba(0,0,0,0.55); border: 1px solid rgba(224,205,171,0.4); border-radius: 8px; }
+        .char-avatar { width: 76px; height: 76px; flex: none; object-fit: cover; background: #19242d; border: 1px solid var(--accent-gold); border-radius: 50%; }
+        .char-profile-text { min-width: 0; overflow-wrap: anywhere; }
+        .char-profile-text strong { color: var(--accent-gold); font-size: 19px; }
+        .char-muted { color: #b7c0c6; font-size: 11px; }
+        .char-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+        .char-summary div { padding: 8px; background: rgba(0,0,0,0.45); border-radius: 5px; text-align: center; }
+        .char-summary b { display: block; color: var(--accent-gold); font-size: 16px; }
+        .char-section { margin: 6px 0; padding: 8px; background: rgba(0,0,0,0.42); border: 1px solid rgba(224,205,171,0.25); border-radius: 5px; }
+        .char-section summary { color: var(--accent-gold); font-weight: bold; cursor: pointer; }
+        .char-section h3 { margin: 10px 0 5px; font-size: 13px; color: var(--accent-gold); }
+        .char-stat { padding: 6px 0; border-top: 1px solid rgba(255,255,255,0.07); }
+        .char-stat-row { display: flex; justify-content: space-between; gap: 8px; }
+        .char-stat small { display: block; color: #aab4ba; }
+        .char-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+        .char-item { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 6px; background: rgba(255,255,255,0.05); border-radius: 4px; overflow-wrap: anywhere; }
+        .char-item-detail { min-width: 0; }
+        .char-item-detail[open] { grid-column: 1 / -1; }
+        .char-item-detail summary { list-style: none; cursor: pointer; color: white; font-weight: normal; }
+        .char-item-detail summary::-webkit-details-marker { display: none; }
+        .char-item-body { padding: 6px; color: #d7dce0; overflow-wrap: anywhere; }
+        .char-icon { width: 38px; height: 38px; flex: none; object-fit: contain; background: #19242d; border-radius: 4px; }
+        .char-item span { min-width: 0; }
+        .char-item small { display: block; color: #aab4ba; }
+        .char-board { margin-top: 6px; }
+        .char-board summary { color: #fff; font-weight: normal; }
+        .char-link { display: inline-block; margin: 8px 0; color: var(--accent-gold); }
 
         .mini-btn {
             background: var(--btn-gray); color: var(--accent-gold);
@@ -443,6 +472,8 @@
             <button type="submit" class="action-btn btn-search">검색</button>
         </form>
         <div id="character-result" class="info-msg" role="status" aria-live="polite">종족, 서버와 캐릭터명을 입력해 주세요.</div>
+        <button id="character-back" class="mini-btn" type="button" hidden>← 검색 결과로</button>
+        <div id="character-detail"></div>
         <div id="character-results"></div>
         <button id="character-more" class="mini-btn" type="button" hidden>더보기</button>
     </div>
@@ -647,8 +678,14 @@ const characterSearch = { name: "", serverId: "", page: 0, endPage: 0 };
 
 function resetCharacterSearch() {
     characterLookupVersion++;
-    $("character-result").classList.remove("err");
-    $("character-result").innerText = "종족, 서버와 캐릭터명을 입력해 주세요.";
+    const result = $("character-result");
+    result.hidden = false;
+    result.classList.remove("err");
+    result.innerText = "종족, 서버와 캐릭터명을 입력해 주세요.";
+    $("character-detail").replaceChildren();
+    $("character-back").hidden = true;
+    $("character-search-form").hidden = false;
+    $("character-results").hidden = false;
     $("character-results").replaceChildren();
     $("character-more").hidden = true;
 }
@@ -744,12 +781,215 @@ async function loadCharacterInfo(character) {
         });
         const data = await fetchJson(`${PUSH_API_URL}/characters/info?${params}`, false);
         if (version !== characterLookupVersion) return;
-        result.innerText = `캐릭터: ${data.name ?? "-"}\n서버: ${data.server ?? "-"} / ${data.race ?? "-"}\n직업: ${data.className ?? "-"}\n레벨: ${data.level ?? "-"}\n아이템 레벨: ${data.itemLevel ?? "-"}\n전투력: ${data.combatPower == null ? "-" : Number(data.combatPower).toLocaleString("ko-KR")}`;
+        if (!data.info?.profile || !Array.isArray(data.info?.stat?.statList) || !data.equipment?.equipment) {
+            throw new Error("캐릭터 상세 정보 응답이 올바르지 않습니다.");
+        }
+        renderCharacterDetail(data, character, version);
+        result.hidden = true;
+        $("character-search-form").hidden = true;
+        $("character-results").hidden = true;
+        $("character-more").hidden = true;
+        $("character-back").hidden = false;
+        $("character-area").scrollTop = 0;
     } catch (error) {
         if (version !== characterLookupVersion) return;
         console.error("캐릭터 상세 정보 조회 실패:", error);
         result.classList.add("err");
         result.innerText = error.name === "AbortError" ? "⏱ 응답 시간이 초과되었습니다." : "공식 캐릭터 정보를 불러오지 못했습니다.";
+    }
+}
+
+$("character-back").addEventListener("click", () => {
+    characterLookupVersion++;
+    $("character-detail").replaceChildren();
+    $("character-back").hidden = true;
+    $("character-search-form").hidden = false;
+    $("character-results").hidden = false;
+    $("character-more").hidden = characterSearch.page >= characterSearch.endPage;
+    $("character-result").hidden = false;
+    $("character-result").classList.remove("err");
+    $("character-result").innerText = "캐릭터를 선택해 주세요.";
+    $("character-area").scrollTop = 0;
+});
+
+function characterImage(url, className) {
+    let safeUrl;
+    try {
+        safeUrl = new URL(url);
+    } catch {
+        return `<span class="${className}" aria-hidden="true"></span>`;
+    }
+    if (safeUrl.protocol !== "https:" || !["profileimg.plaync.com", "assets.playnccdn.com"].includes(safeUrl.hostname)) {
+        return `<span class="${className}" aria-hidden="true"></span>`;
+    }
+    return `<img class="${className}" src="${escHtml(safeUrl.href)}" alt="" loading="lazy">`;
+}
+
+function characterItem(item, detail) {
+    const name = item?.name || "정보 없음";
+    return `<div class="char-item">${characterImage(item?.icon, "char-icon")}<span>${escHtml(name)}<small>${escHtml(detail)}</small></span></div>`;
+}
+
+function characterItemList(items, describe, expandable = false) {
+    if (!Array.isArray(items) || !items.length) return '<div class="char-muted">정보 없음</div>';
+    return `<div class="char-items">${items.map((item) => {
+        const card = characterItem(item, describe(item));
+        if (!expandable || !Number.isInteger(item.id) || !Number.isInteger(item.slotPos)) return card;
+        return `<details class="char-item-detail" data-item-id="${item.id}" data-slot-pos="${item.slotPos}" data-enchant-level="${Number.isInteger(item.enchantLevel) ? item.enchantLevel : 0}">
+            <summary>${card}</summary><div class="char-item-body char-muted">열면 장비 상세 정보를 불러옵니다.</div></details>`;
+    }).join("")}</div>`;
+}
+
+function characterEffects(effects) {
+    return Array.isArray(effects) && effects.length
+        ? effects.map((effect) => `<div>${escHtml(typeof effect === "string" ? effect : effect?.desc ?? "-")}</div>`).join("")
+        : '<div class="char-muted">정보 없음</div>';
+}
+
+function renderCharacterDetail(data, character, version) {
+    const profile = data.info.profile;
+    const equipment = data.equipment.equipment;
+    const petwing = data.equipment.petwing || {};
+    const skills = data.equipment.skill?.skillList || [];
+    const titles = data.info.title;
+    const boards = data.info.daevanion?.boardList || [];
+    const slots = {
+        MainHand: "주무기", SubHand: "보조무기", Helmet: "투구", Shoulder: "견갑", Torso: "상의",
+        Pants: "하의", Gloves: "장갑", Boots: "장화", Cape: "망토", Belt: "허리띠", Necklace: "목걸이",
+        Earring1: "귀걸이", Earring2: "귀걸이", Ring1: "반지", Ring2: "반지",
+        Bracelet1: "팔찌", Bracelet2: "팔찌", Rune1: "룬", Rune2: "룬", Pendant: "펜던트", Amulet: "아뮬렛",
+    };
+    const slotName = (item) => slots[item.slotPosName] || (String(item.slotPosName || "").startsWith("Arcana") ? "아르카나" : item.slotPosName || "장비");
+    const itemDescription = (item) => [
+        slotName(item), item.grade, item.enchantLevel != null ? `강화 +${item.enchantLevel}` : null,
+        item.exceedLevel > 0 ? `초월 ${item.exceedLevel}` : null,
+    ].filter(Boolean).join(" · ");
+    const equipped = Array.isArray(equipment.equipmentList) ? equipment.equipmentList : [];
+    const arcana = equipped.filter((item) => String(item.slotPosName || "").startsWith("Arcana"));
+    const gear = equipped.filter((item) => !String(item.slotPosName || "").startsWith("Arcana"));
+    const skillTypes = [["Active", "액티브"], ["Passive", "패시브"], ["Dp", "스티그마"]];
+    if (Array.isArray(skills)) {
+        for (const category of new Set(skills.map((skill) => skill.category))) {
+            if (!skillTypes.some(([type]) => type === category)) skillTypes.push([category, category || "기타"]);
+        }
+    }
+    const skillGroups = skillTypes.map(([type, label]) => {
+        const group = Array.isArray(skills) ? skills.filter((skill) => skill.category === type) : [];
+        return `<h3>${label} (${group.length})</h3>${characterItemList(group, (skill) =>
+            `${skill.acquired ? `Lv.${skill.skillLevel ?? 0}` : `미습득 · 필요 Lv.${skill.needLevel ?? "-"}`}${skill.equip ? " · 장착" : ""}`)}`;
+    }).join("");
+    const stats = data.info.stat.statList.map((stat) =>
+        `<div class="char-stat"><div class="char-stat-row"><span>${escHtml(stat.name)}</span><b>${escHtml(stat.value ?? "-")}</b></div>${(stat.statSecondList || []).map((effect) => `<small>${escHtml(effect)}</small>`).join("")}</div>`).join("");
+    const titleList = Array.isArray(titles?.titleList) ? titles.titleList : [];
+    const titleHtml = titleList.map((title) =>
+        `<div class="char-stat"><b>${escHtml(title.name || "-")}</b> <span class="char-muted">${escHtml(title.ownedCount ?? 0)}/${escHtml(title.totalCount ?? 0)}</span>
+        <div class="char-muted">장착 효과</div>${characterEffects(title.equipStatList)}<div class="char-muted">보유 효과</div>${characterEffects(title.statList)}</div>`).join("");
+    const boardHtml = Array.isArray(boards) ? boards.map((board) =>
+        `<details class="char-board" data-board-id="${escHtml(board.id)}"><summary>${escHtml(board.name)} · ${escHtml(board.openNodeCount ?? 0)}/${escHtml(board.totalNodeCount ?? 0)}${board.open ? "" : " · 잠김"}</summary><div class="char-board-body char-muted">${board.open ? "열면 상세 효과를 불러옵니다." : "잠긴 보드입니다."}</div></details>`).join("") : "";
+    const officialUrl = profile.characterId && /^\d{4}$/.test(String(character.serverId))
+        ? `https://aion2.plaync.com/ko-kr/characters/${encodeURIComponent(String(character.serverId))}/${encodeURIComponent(profile.characterId)}`
+        : "";
+    const petItems = [["펫", petwing.pet], ["날개", petwing.wing], ["날개 외형", petwing.wingSkin]]
+        .filter(([, item]) => item?.name).map(([label, item]) => ({ ...item, label }));
+    const rankings = data.info.ranking?.rankingList;
+    $("character-detail").innerHTML = `
+        <div class="char-profile">${characterImage(profile.profileImage, "char-avatar")}
+            <div class="char-profile-text"><strong>${escHtml(profile.characterName)}</strong>
+                <div>${escHtml(profile.serverName)} · ${escHtml(profile.raceName)} · ${escHtml(profile.className)} Lv.${escHtml(profile.characterLevel)}${profile.genderName ? ` · ${escHtml(profile.genderName)}` : ""}</div>
+                <div class="char-muted">${escHtml(profile.titleName || "타이틀 없음")}${profile.regionName ? ` · 레기온 ${escHtml(profile.regionName)}` : ""}</div></div></div>
+        <div class="char-summary"><div><span class="char-muted">전투력</span><b>${escHtml(data.combatPower == null ? "-" : Number(data.combatPower).toLocaleString("ko-KR"))}</b></div>
+            <div><span class="char-muted">아이템 레벨</span><b>${escHtml(data.itemLevel ?? "-")}</b></div></div>
+        ${officialUrl ? `<a class="char-link" href="${escHtml(officialUrl)}" target="_blank" rel="noopener noreferrer">공식 캐릭터 정보실 ↗</a>` : ""}
+        <details class="char-section" open><summary>능력치 (${data.info.stat.statList.length})</summary>${stats || '<div class="char-muted">정보 없음</div>'}</details>
+        <details class="char-section"><summary>장비 (${gear.length})</summary>${characterItemList(gear, itemDescription, true)}</details>
+        <details class="char-section"><summary>아르카나 (${arcana.length})</summary>${characterItemList(arcana, itemDescription, true)}</details>
+        <details class="char-section"><summary>외형 장비 (${equipment.skinList?.length || 0})</summary>${characterItemList(equipment.skinList, itemDescription)}</details>
+        <details class="char-section"><summary>펫 / 날개</summary>${characterItemList(petItems, (item) => [item.label, item.level != null ? `Lv.${item.level}` : null, item.grade, item.enchantLevel != null ? `강화 +${item.enchantLevel}` : null].filter(Boolean).join(" · "))}</details>
+        <details class="char-section"><summary>스킬 (${Array.isArray(skills) ? skills.length : 0})</summary>${skillGroups}</details>
+        <details class="char-section"><summary>타이틀 (${escHtml(titles?.ownedCount ?? "-")}/${escHtml(titles?.totalCount ?? "-")})</summary>${titleHtml || '<div class="char-muted">정보 없음</div>'}</details>
+        <details class="char-section"><summary>데바니온 (${Array.isArray(boards) ? boards.length : 0})</summary>${boardHtml || '<div class="char-muted">정보 없음</div>'}</details>
+        <details class="char-section"><summary>랭킹</summary>${Array.isArray(rankings) && rankings.length ? rankings.map((rank) => `<div class="char-stat">${escHtml(Object.values(rank).filter((value) => value != null && typeof value !== "object").join(" · "))}</div>`).join("") : '<div class="char-muted">정보 없음</div>'}</details>`;
+    $("character-detail").querySelectorAll(".char-board").forEach((boardElement) => {
+        const board = boards.find((entry) => String(entry.id) === boardElement.dataset.boardId);
+        if (board?.open) {
+            boardElement.addEventListener("toggle", () => {
+                if (boardElement.open && !boardElement.dataset.loaded && !boardElement.dataset.loading) {
+                    void loadCharacterBoard(boardElement, character, version);
+                }
+            });
+        }
+    });
+    $("character-detail").querySelectorAll(".char-item-detail").forEach((element) => {
+        element.addEventListener("toggle", () => {
+            if (element.open && !element.dataset.loaded && !element.dataset.loading) {
+                void loadCharacterItem(element, character, version);
+            }
+        });
+    });
+}
+
+async function loadCharacterItem(element, character, version) {
+    const body = element.querySelector(".char-item-body");
+    element.dataset.loading = "true";
+    body.textContent = "장비 상세 정보를 불러오는 중...";
+    try {
+        const params = new URLSearchParams({
+            serverId: String(character.serverId), characterId: String(character.characterId),
+            id: element.dataset.itemId, slotPos: element.dataset.slotPos, enchantLevel: element.dataset.enchantLevel,
+        });
+        const data = await fetchJson(`${PUSH_API_URL}/characters/item?${params}`, false);
+        if (version !== characterLookupVersion || !element.isConnected) return;
+        if (!data || typeof data !== "object" || !data.name) throw new Error("장비 상세 응답이 올바르지 않습니다.");
+        const lists = [
+            ["기본 능력치", data.mainStats], ["초월 능력치", data.surpassStats], ["추가 능력치", data.subStats],
+            ["마석", data.magicStoneStat], ["신석", data.godStoneStat],
+        ];
+        const stats = lists.filter(([, items]) => Array.isArray(items) && items.length).map(([label, items]) =>
+            `<h3>${label}</h3>${items.map((item) => `<div>${escHtml(item.name || "-")}${item.minValue != null ? ` ${escHtml(item.minValue)}~` : " "}${escHtml(item.value ?? "")}${item.extra ? ` (+${escHtml(item.extra)})` : ""}${item.desc ? `<div class="char-muted">${escHtml(item.desc)}</div>` : ""}</div>`).join("")}`).join("");
+        const extra = [
+            data.gradeName, data.categoryName, data.level != null ? `아이템 레벨 ${data.level}` : null,
+            data.equipLevel != null ? `착용 레벨 ${data.equipLevel}` : null,
+            data.raceName, Array.isArray(data.classNames) ? data.classNames.join(", ") : null,
+            data.soulBindRate != null ? `영혼 각인 ${data.soulBindRate}%` : null,
+        ].filter(Boolean).join(" · ");
+        body.innerHTML = `<div>${escHtml(extra)}</div>${stats || '<div class="char-muted">표시할 장비 능력치가 없습니다.</div>'}
+            ${Array.isArray(data.sources) && data.sources.length ? `<h3>획득처</h3>${characterEffects(data.sources)}` : ""}
+            ${Array.isArray(data.costumes) && data.costumes.length ? `<h3>외형</h3>${characterEffects(data.costumes)}` : ""}`;
+        element.dataset.loaded = "true";
+    } catch (error) {
+        if (version !== characterLookupVersion || !element.isConnected) return;
+        console.error("장비 상세 조회 실패:", error);
+        body.textContent = "장비 상세 정보를 불러오지 못했습니다. 닫았다가 다시 열어 주세요.";
+    } finally {
+        delete element.dataset.loading;
+    }
+}
+
+async function loadCharacterBoard(element, character, version) {
+    const body = element.querySelector(".char-board-body");
+    element.dataset.loading = "true";
+    body.textContent = "데바니온 정보를 불러오는 중...";
+    try {
+        const params = new URLSearchParams({
+            serverId: String(character.serverId), characterId: String(character.characterId), boardId: element.dataset.boardId,
+        });
+        const data = await fetchJson(`${PUSH_API_URL}/characters/daevanion?${params}`, false);
+        if (version !== characterLookupVersion || !element.isConnected) return;
+        if (!Array.isArray(data.nodeList) || !Array.isArray(data.openStatEffectList) || !Array.isArray(data.openSkillEffectList)) {
+            throw new Error("데바니온 상세 응답이 올바르지 않습니다.");
+        }
+        const nodes = data.nodeList.filter((node) => node.name);
+        body.innerHTML = `<h3>능력치 효과</h3>${characterEffects(data.openStatEffectList)}
+            <h3>스킬 효과</h3>${characterEffects(data.openSkillEffectList)}
+            <h3>보드 노드 (${nodes.length})</h3>${characterItemList(nodes, (node) =>
+                `${node.open ? "활성" : "미활성"}${node.effectList?.length ? ` · ${node.effectList.map((effect) => effect.desc).join(", ")}` : ""}`)}`;
+        element.dataset.loaded = "true";
+    } catch (error) {
+        if (version !== characterLookupVersion || !element.isConnected) return;
+        console.error("데바니온 조회 실패:", error);
+        body.textContent = "데바니온 정보를 불러오지 못했습니다. 닫았다가 다시 열어 주세요.";
+    } finally {
+        delete element.dataset.loading;
     }
 }
 

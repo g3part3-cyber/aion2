@@ -113,13 +113,11 @@
         }
 
         .bg-ludra,
-        .bg-chimsik,
         .bg-muspell {
             background-image: linear-gradient(rgba(15, 20, 25, 0.8), rgba(15, 20, 25, 0.9));
         }
 
         .bg-ludra    { background-image: url('bg_ludra.png'),      linear-gradient(rgba(15,20,25,0.8), rgba(15,20,25,0.9)); }
-        .bg-chimsik  { background-image: url('bg_main.png'),       linear-gradient(rgba(15,20,25,0.8), rgba(15,20,25,0.9)); }
         .bg-muspell  { background-image: url('bg_muspell.png'),    linear-gradient(rgba(15,20,25,0.8), rgba(15,20,25,0.9)); }
 
         h2 {
@@ -284,7 +282,7 @@
         /* ========================================================
            아티팩트 / 일정 패널 (고정 앱 규격 내부 스크롤)
            ======================================================== */
-        .tab-btn { padding: 15px 2px; font-size: 12px; white-space: nowrap; }
+        .tab-btn { padding: 15px 2px; font-size: clamp(8px, 3.4vw, 12px); white-space: nowrap; }
 
         .info-panel {
             display: none;
@@ -315,6 +313,14 @@
         .info-sub { color: #9aa5ad; font-size: 11px; text-align: center; margin-bottom: 8px; }
         .info-msg { text-align: center; padding: 30px 0; color: #9aa5ad; }
         .info-msg.err { color: var(--color-error); }
+        #character-area { text-align: center; }
+        #character-area input, #character-area select { box-sizing: border-box; max-width: 100%; }
+        #character-result { white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; }
+        #character-results { display: grid; gap: 5px; }
+        .character-result-btn {
+            padding: 8px; border: 1px solid rgba(224,205,171,0.3); border-radius: 4px;
+            background: rgba(0,0,0,0.5); color: white; cursor: pointer; text-align: left;
+        }
 
         .mini-btn {
             background: var(--btn-gray); color: var(--accent-gold);
@@ -381,8 +387,8 @@
 <div id="app-container">
     <div class="tabs" role="tablist">
         <button id="btn-ludra"    class="tab-btn active" onclick="switchTab('ludra')"    aria-selected="true">비탄의설원</button>
-        <button id="btn-chimsik"  class="tab-btn"        onclick="switchTab('chimsik')"  aria-selected="false">침식된</button>
         <button id="btn-muspell"  class="tab-btn"        onclick="switchTab('muspell')"  aria-selected="false">무스펠</button>
+        <button id="btn-character" class="tab-btn"       onclick="switchTab('character')" aria-selected="false">캐릭터검색</button>
         <button id="btn-artifact" class="tab-btn"        onclick="switchTab('artifact')" aria-selected="false">아티팩트</button>
         <button id="btn-schedule" class="tab-btn"        onclick="switchTab('schedule')" aria-selected="false">일일일정</button>
     </div>
@@ -419,6 +425,26 @@
         <button class="action-btn btn-participants" onclick="toggleParticipantsModal()" aria-label="이번 주 참여자 명단 보기">👥 참여자 보기</button>
 
         <div id="result-display" role="status" aria-live="polite">캐릭터명을 조회해 주세요.</div>
+    </div>
+
+    <div id="character-area" class="info-panel" role="region" aria-label="캐릭터 정보 검색">
+        <h2>🔎 캐릭터 정보 검색</h2>
+        <div class="info-sub">종족과 서버를 선택해 공식 캐릭터 정보실에서 검색합니다.</div>
+        <form id="character-search-form">
+            <select id="character-search-race" aria-label="캐릭터 종족">
+                <option value="">종족 선택</option>
+                <option value="1">천족</option>
+                <option value="2">마족</option>
+            </select>
+            <select id="character-search-server" aria-label="캐릭터 서버" disabled>
+                <option value="">먼저 종족을 선택하세요</option>
+            </select>
+            <input type="text" id="character-search-name" placeholder="캐릭터명 입력" aria-label="검색할 캐릭터명">
+            <button type="submit" class="action-btn btn-search">검색</button>
+        </form>
+        <div id="character-result" class="info-msg" role="status" aria-live="polite">종족, 서버와 캐릭터명을 입력해 주세요.</div>
+        <div id="character-results"></div>
+        <button id="character-more" class="mini-btn" type="button" hidden>더보기</button>
     </div>
 
     <!-- 아티팩트 점령현황 패널 -->
@@ -464,11 +490,7 @@ const CONFIG = {
     api: "https://script.google.com/macros/s/AKfycbyc-ubmUsuP7pfBsvVMd55iT5m1v0KWTWxtoNC8cdcqEoLZAF6AHkUbaCJFLh5VN09Yjw/exec",
     forms: {
         ludra:   "https://docs.google.com/forms/d/e/1FAIpQLScrzEVn9LGM0ZYYe0c4zb872cr0jiPv_nzRPbvEe6fPRouo8g/formResponse",
-        chimsik: "https://docs.google.com/forms/d/e/1FAIpQLSdMCK4YAeyg8el3ALNaALCCW3-li_fpWPebu8ICpDDQkgD8zg/formResponse",
         muspell: "https://docs.google.com/forms/d/e/1FAIpQLSeVxOs4bvl6XB9ijHETtGTfi2tjWntBT1Db1Nzyji1hg1jwBA/formResponse",
-    },
-    raidLv: {
-        chimsik: 3500,
     },
     difficultyRequirements: {
         ludra: {
@@ -481,14 +503,13 @@ const CONFIG = {
             "어려움": 4500,
         },
     },
-    tabNames: { ludra: "비탄의설원", chimsik: "침식", muspell: "무스펠" }, /* [수정] 백엔드 키값 규격 매핑 일치 */
-    formTabValues: { ludra: "루드라", chimsik: "침식", muspell: "무스펠" },
+    tabNames: { ludra: "비탄의설원", muspell: "무스펠" }, /* [수정] 백엔드 키값 규격 매핑 일치 */
+    formTabValues: { ludra: "루드라", muspell: "무스펠" },
     tabTitles: {
         ludra: "⚔ 비탄의설원",
-        chimsik: "🔥 침식된 성역",
         muspell: "🔥 무스펠 성역",
     },
-    tabBgClasses: { ludra: "bg-ludra", chimsik: "bg-chimsik", muspell: "bg-muspell" },
+    tabBgClasses: { ludra: "bg-ludra", muspell: "bg-muspell" },
 
     formEntries: {
         ludra: {
@@ -501,17 +522,6 @@ const CONFIG = {
             dateD:  "entry.1568093931_day",
             time:   "entry.343454175",
             difficulty: "entry.659942973", 
-        },
-        chimsik: {
-            name:       "entry.1885401070",
-            class:      "entry.1597772281",
-            power:      "entry.2119139776",
-            tab:        "entry.811558296",
-            dateY:      "entry.1568093931_year",
-            dateM:      "entry.1568093931_month",
-            dateD:      "entry.1568093931_day",
-            time:       "entry.371015671",
-            difficulty: null,
         },
         muspell: {
             name:       "entry.1885401070",
@@ -527,12 +537,10 @@ const CONFIG = {
     },
     alertMessages: {
         ludra:   (name, tab, diff, time) => `${name}님 [${tab} - ${diff}] (${time}) 신청 완료!`,
-        chimsik: (name, tab, time) => `${name}님 [${tab}] (${time}) 신청 완료!`,
         muspell: (name, tab, diff, time) => `${name}님 [${tab} - ${diff}] (${time}) 신청 완료!`,
     },
     successTitles: {
         ludra:   "▶ 조회 성공 ◀",
-        chimsik: "▶ 조회 성공 ◀",
         muspell: "▶ 조회 성공 ◀",
     },
 };
@@ -574,7 +582,7 @@ function getRequiredLv(tab) {
         return difficultyOptions[selectedDifficulty] || 0;
     }
 
-    return CONFIG.raidLv[tab] || 0;
+    return 0;
 }
 
 function syncTabUi(type) {
@@ -590,18 +598,21 @@ function switchTab(type) {
 
     state.currentTab = type;
 
-    ["ludra", "chimsik", "muspell", "artifact", "schedule"].forEach((t) => {
+    raidLookupVersion++;
+    ["ludra", "character", "muspell", "artifact", "schedule"].forEach((t) => {
         const btn = $("btn-" + t);
         btn.classList.toggle("active", t === type);
         btn.setAttribute("aria-selected", t === type ? "true" : "false"); 
     });
 
-    const isInfoTab = type === "artifact" || type === "schedule";
+    const isInfoTab = type === "character" || type === "artifact" || type === "schedule";
     $("main-area").style.display      = isInfoTab ? "none" : "";
+    $("character-area").style.display = type === "character" ? "block" : "none";
     $("artifact-area").style.display  = type === "artifact" ? "block" : "none";
     $("schedule-area").style.display  = type === "schedule" ? "block" : "none";
     if (type === "artifact") return loadArtifact();
     if (type === "schedule") return loadSchedule();
+    if (type === "character") return;
 
     $("main-area").className = "main-content " + CONFIG.tabBgClasses[type];
     $("title").innerText     = CONFIG.tabTitles[type];
@@ -614,20 +625,156 @@ function switchTab(type) {
 
 syncTabUi(state.currentTab);
 
+let raidLookupVersion = 0;
+let characterLookupVersion = 0;
+const characterServers = {
+    1: [
+        [1001, "시엘"], [1002, "네자칸"], [1003, "바이젤"], [1004, "카이시넬"],
+        [1005, "유스티엘"], [1006, "아리엘"], [1007, "프레기온"], [1008, "메스람타에다"],
+        [1009, "히타니에"], [1010, "나니아"], [1011, "타하바타"], [1012, "루터스"],
+        [1013, "페르노스"], [1014, "다미누"], [1015, "카사카"], [1016, "바카르마"],
+        [1017, "챈가룽"], [1018, "코치룽"], [1019, "이슈타르"], [1020, "티아마트"], [1021, "포에타"],
+    ],
+    2: [
+        [2001, "이스라펠"], [2002, "지켈"], [2003, "트리니엘"], [2004, "루미엘"],
+        [2005, "마르쿠탄"], [2006, "아스펠"], [2007, "에레슈키갈"], [2008, "브리트라"],
+        [2009, "네몬"], [2010, "하달"], [2011, "루드라"], [2012, "울고른"],
+        [2013, "무닌"], [2014, "오다르"], [2015, "젠카카"], [2016, "크로메데"],
+        [2017, "콰이링"], [2018, "바바룽"], [2019, "파프니르"], [2020, "인드나흐"], [2021, "이스할겐"],
+    ],
+};
+const characterSearch = { name: "", serverId: "", page: 0, endPage: 0 };
+
+function resetCharacterSearch() {
+    characterLookupVersion++;
+    $("character-result").classList.remove("err");
+    $("character-result").innerText = "종족, 서버와 캐릭터명을 입력해 주세요.";
+    $("character-results").replaceChildren();
+    $("character-more").hidden = true;
+}
+
+$("character-search-name").addEventListener("input", resetCharacterSearch);
+$("character-search-server").addEventListener("change", resetCharacterSearch);
+$("character-search-race").addEventListener("change", () => {
+    const server = $("character-search-server");
+    const servers = characterServers[$("character-search-race").value] || [];
+    server.replaceChildren(new Option(servers.length ? "서버 선택" : "먼저 종족을 선택하세요", ""));
+    for (const [id, name] of servers) server.add(new Option(name, String(id)));
+    server.disabled = !servers.length;
+    resetCharacterSearch();
+});
+
+$("character-search-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = $("character-search-name").value.trim();
+    const serverId = $("character-search-server").value;
+    const result = $("character-result");
+    const version = ++characterLookupVersion;
+    $("character-results").replaceChildren();
+    $("character-more").hidden = true;
+    result.classList.remove("err");
+    if (!$("character-search-race").value || !serverId) {
+        result.innerText = "종족과 서버를 선택해 주세요.";
+        return;
+    }
+    if (!name) {
+        result.innerText = "캐릭터명을 입력해 주세요.";
+        return;
+    }
+    if (name.length > 40) {
+        result.classList.add("err");
+        result.innerText = "캐릭터명은 40자 이내로 입력해 주세요.";
+        return;
+    }
+    characterSearch.name = name;
+    characterSearch.serverId = serverId;
+    characterSearch.page = 0;
+    characterSearch.endPage = 0;
+    loadCharacterResults(version);
+});
+
+async function loadCharacterResults(version) {
+    const result = $("character-result");
+    const page = characterSearch.page + 1;
+    $("character-more").hidden = true;
+    result.innerText = "데이터를 불러오는 중...";
+    result.classList.remove("err");
+    try {
+        const params = new URLSearchParams({ name: characterSearch.name, serverId: characterSearch.serverId, page: String(page) });
+        const data = await fetchJson(`${PUSH_API_URL}/characters/search?${params}`, false);
+        if (version !== characterLookupVersion) return;
+        if (!Array.isArray(data.list) || !Number.isInteger(data.endPage)) {
+            throw new Error("캐릭터 검색 응답이 올바르지 않습니다.");
+        }
+        for (const character of data.list) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "character-result-btn";
+            const name = String(character.name || "").replace(/<\/?strong>/g, "");
+            const race = character.race === 1 ? "천족" : character.race === 2 ? "마족" : "종족 미상";
+            button.textContent = `${name} · ${character.serverName} · ${race} · Lv.${character.level}`;
+            button.addEventListener("click", () => loadCharacterInfo(character));
+            $("character-results").appendChild(button);
+        }
+        characterSearch.page = page;
+        characterSearch.endPage = data.endPage;
+        result.innerText = $("character-results").childElementCount ? "캐릭터를 선택해 주세요." : "검색 결과가 없습니다.";
+        $("character-more").hidden = page >= data.endPage;
+    } catch (error) {
+        if (version !== characterLookupVersion) return;
+        console.error("캐릭터 검색 실패:", error);
+        result.classList.add("err");
+        result.innerText = error.name === "AbortError" ? "⏱ 응답 시간이 초과되었습니다." : "공식 캐릭터 검색에 실패했습니다.";
+        $("character-more").hidden = !characterSearch.page || characterSearch.page >= characterSearch.endPage;
+    }
+}
+
+$("character-more").addEventListener("click", () => loadCharacterResults(++characterLookupVersion));
+
+async function loadCharacterInfo(character) {
+    const version = ++characterLookupVersion;
+    const result = $("character-result");
+    $("character-more").hidden = !characterSearch.page || characterSearch.page >= characterSearch.endPage;
+    result.classList.remove("err");
+    result.innerText = "상세 정보를 불러오는 중...";
+    try {
+        const params = new URLSearchParams({
+            serverId: String(character.serverId),
+            characterId: String(character.characterId),
+        });
+        const data = await fetchJson(`${PUSH_API_URL}/characters/info?${params}`, false);
+        if (version !== characterLookupVersion) return;
+        result.innerText = `캐릭터: ${data.name ?? "-"}\n서버: ${data.server ?? "-"} / ${data.race ?? "-"}\n직업: ${data.className ?? "-"}\n레벨: ${data.level ?? "-"}\n아이템 레벨: ${data.itemLevel ?? "-"}\n전투력: ${data.combatPower == null ? "-" : Number(data.combatPower).toLocaleString("ko-KR")}`;
+    } catch (error) {
+        if (version !== characterLookupVersion) return;
+        console.error("캐릭터 상세 정보 조회 실패:", error);
+        result.classList.add("err");
+        result.innerText = error.name === "AbortError" ? "⏱ 응답 시간이 초과되었습니다." : "공식 캐릭터 정보를 불러오지 못했습니다.";
+    }
+}
+
 document.getElementById("char-name").addEventListener("keypress", (e) => {
     if (e.key === "Enter") fetchData();
 });
 
 function resetSelection() {
+    raidLookupVersion++;
     state.selectedChar = null;
     $("result-display").innerText = "조건이 변경되었습니다.\n다시 조회해 주세요.";
     $("result-display").style.color = "white";
+}
+
+function formatPower(power) {
+    const value = String(power);
+    return value.toUpperCase().includes("K") ? value : value + "K";
 }
 
 async function fetchData() {
     const inputName = $("char-name").value.trim();
     if (!inputName) return alert("이름을 입력하세요.");
 
+    const version = ++raidLookupVersion;
+    state.selectedChar = null;
     const resDiv = $("result-display");
     resDiv.innerText = "데이터를 불러오는 중...";
     resDiv.style.color = "white"; 
@@ -642,6 +789,7 @@ async function fetchData() {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const data = await response.json();
+        if (version !== raidLookupVersion) return;
         const user = data.find(row => String(row[0]).trim() === inputName);
 
         if (!user) {
@@ -651,8 +799,7 @@ async function fetchData() {
             return;
         }
 
-        const powerVal = String(user[4] || "0");
-        const displayPower = powerVal.toUpperCase().includes("K") ? powerVal : powerVal + "K";
+        const displayPower = formatPower(user[4] || "0");
         const charLv = parseInt(String(user[5] || "0").replace(/[^0-9]/g, ""));
 
         const requiredLv = getRequiredLv(state.currentTab);
@@ -679,6 +826,7 @@ async function fetchData() {
         }
 
     } catch (e) {
+        if (version !== raidLookupVersion) return;
         if (e.name === "AbortError") {
             $("result-display").innerText = "⏱ 응답 시간이 초과되었습니다.";
         } else {
@@ -720,8 +868,6 @@ async function submitData() {
 
         if (tab === "muspell" || tab === "ludra") {
             alertMsg = msgFn(state.selectedChar.name, CONFIG.tabNames[tab], $("difficulty").value, selectedTime);
-        } else if (tab === "chimsik") {
-            alertMsg = msgFn(state.selectedChar.name, CONFIG.tabNames[tab], selectedTime);
         } else {
             alertMsg = msgFn(state.selectedChar.name, CONFIG.tabNames[tab], selectedTime);
         }
@@ -851,7 +997,7 @@ async function fetchWeeklyParticipants() {
 function renderParticipantsData(data) {
     const pBody = $("participants-body");
     
-    // 현재 선택된 탭 객체의 매핑 데이터 키 추출 ("루드라", "침식", "무스펠")
+    // 현재 선택된 탭 객체의 매핑 데이터 키 추출
     const currentKey = CONFIG.tabNames[state.currentTab];
     const list = data[currentKey];
     
